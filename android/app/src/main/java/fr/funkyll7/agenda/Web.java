@@ -82,6 +82,16 @@ final class Web {
         @JavascriptInterface
         public boolean canListen() { return BankListener.enabled(c); }
 
+        /** La lecture tourne-t-elle vraiment (accès accordé ET service connecté) ? */
+        @JavascriptInterface
+        public boolean listening() { return BankListener.connected; }
+
+        @JavascriptInterface
+        public String listenState() { return BankListener.state(c); }
+
+        @JavascriptInterface
+        public void rebindListener() { new Handler(Looper.getMainLooper()).post(() -> BankListener.rebind(c)); }
+
         @JavascriptInterface
         public void openListenerSettings() {
             c.startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));

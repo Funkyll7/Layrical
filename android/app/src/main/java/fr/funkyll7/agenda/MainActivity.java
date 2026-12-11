@@ -70,6 +70,7 @@ public class MainActivity extends Activity {
         w.evaluateJavascript("window.nimport&&nimport()", null);
         w.evaluateJavascript("window.tripsRefresh&&tripsRefresh()", null);
         Trips.register(this);
+        BankListener.rebind(this); // relance la lecture des notifications bancaires si Android l'a coupée
         Updater.check(this, false);
     }
 

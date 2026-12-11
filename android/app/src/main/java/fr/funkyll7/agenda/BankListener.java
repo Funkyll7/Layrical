@@ -1,6 +1,7 @@
 package fr.funkyll7.agenda;
 
 import android.app.Notification;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
@@ -28,9 +29,50 @@ public class BankListener extends NotificationListenerService {
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) { process(sbn); }
 
+    /** Vrai tant qu'Android nous transmet les notifications (il peut couper la lecture après une mise à jour). */
+    static volatile boolean connected;
+
+    @Override
+    public void onListenerDisconnected() {
+        connected = false;
+        mark(this, "coupée");
+        // Android (ou Honor) a coupé la lecture : on redemande tout de suite à être reconnecté
+        try { requestRebind(new ComponentName(this, BankListener.class)); } catch (Exception ignored) { }
+    }
+
+    private static void mark(Context c, String what) {
+        c.getSharedPreferences(P, Context.MODE_PRIVATE).edit().putString("state", what + " le "
+                + new SimpleDateFormat("dd/MM à HH:mm", Locale.FRANCE).format(new Date())).apply();
+    }
+
+    static String state(Context c) { return c.getSharedPreferences(P, Context.MODE_PRIVATE).getString("state", ""); }
+
+    /**
+     * À chaque ouverture de l'appli : si l'accès est accordé mais que la lecture ne tourne pas
+     * (cas fréquent après une mise à jour de l'appli sur Honor), on la relance.
+     * 1. demande de reconnexion  2. si rien après 3 s : on désactive / réactive le service pour forcer Android.
+     */
+    static void rebind(Context ctx) {
+        final Context c = ctx.getApplicationContext();
+        if (!enabled(c) || connected) return;
+        final ComponentName cn = new ComponentName(c, BankListener.class);
+        try { requestRebind(cn); } catch (Exception ignored) { }
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            if (connected || !enabled(c)) return;
+            try {
+                PackageManager pm = c.getPackageManager();
+                pm.setComponentEnabledSetting(cn, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
+                pm.setComponentEnabledSetting(cn, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP);
+                mark(c, "relancée");
+            } catch (Exception ignored) { }
+        }, 3000);
+    }
+
     /** À l'activation (et à chaque redémarrage du service) : relit les notifications bancaires déjà affichées. */
     @Override
     public void onListenerConnected() {
+        connected = true;
+        mark(this, "active depuis");
         try {
             StatusBarNotification[] all = getActiveNotifications();
             if (all != null) for (StatusBarNotification sbn : all)
